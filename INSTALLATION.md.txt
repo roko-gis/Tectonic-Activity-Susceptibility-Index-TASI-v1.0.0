@@ -1,0 +1,460 @@
+# Installation Guide
+
+**Tectonic Activity Susceptibility Index (TASI) v1.0.0**
+
+**A QGIS Processing Toolbox algorithm for research-grade spatial modelling of relative tectonic activity susceptibility**
+
+---
+
+## Overview
+
+TASI is distributed as a **single Python script** that integrates with the QGIS Processing Toolbox. There is no compilation step, no installer package, and no external service dependency. Installation consists of placing one `.py` file into the QGIS Processing scripts directory and restarting QGIS.
+
+The guide below covers:
+
+1. System requirements.
+2. Locating the QGIS Processing scripts directory on each platform.
+3. Placing the TASI script.
+4. Verifying that all required Python dependencies are available.
+5. Installing the optional dependencies (`openpyxl`, `lightgbm`).
+6. A first-run verification test.
+7. Troubleshooting common issues.
+8. Updating and uninstallation.
+9. Compatibility notes and verified environment.
+
+If you only want to get started quickly, jump to **Quick Installation** below.
+
+---
+
+## Quick Installation
+
+For users already familiar with QGIS Processing scripts:
+
+1. Locate your QGIS **active profile** Processing scripts folder:
+   - **Windows:** `%APPDATA%\QGIS\QGIS3\profiles\default\processing\scripts\`
+   - **Linux:** `~/.local/share/QGIS/QGIS3/profiles/default/processing/scripts/`
+   - **macOS:** `~/Library/Application Support/QGIS/QGIS3/profiles/default/processing/scripts/`
+2. Copy `TASI.py` into that folder.
+3. Restart QGIS.
+4. Open **Processing Toolbox → TASI – Tectonic Activity Susceptibility Index**.
+
+If the algorithm does not appear, follow the full installation instructions below.
+
+---
+
+## 1. System Requirements
+
+### QGIS
+
+- **QGIS 3.x** with **Python** and **Processing** support.
+- Developed and tested with **QGIS 3.44.13 (Solothurn)**.
+- The standard QGIS installer (OSGeo4W, standalone, Linux package, or macOS package) already includes the necessary Python environment.
+
+### Operating system
+
+TASI runs on any platform supported by QGIS 3.x:
+
+- Windows 10 / 11 (64-bit recommended).
+- Linux (any modern distribution).
+- macOS 11 or newer.
+
+The verified reference environment for TASI v1.0.0 is **Windows 11 (AMD64)**. See Section 9 for the complete list of verified package versions.
+
+### Hardware
+
+No specific hardware requirements beyond those of QGIS itself. However, note that:
+
+- **RAM:** at least 8 GB recommended for typical rasters; 16 GB or more for large study areas.
+- **CPU:** multi-core recommended — the ensemble training and raster prediction steps use parallel workers.
+- **Disk:** a temporary folder is created inside the chosen output directory during processing; ensure sufficient free space (approximately 2–3× the size of the input predictor stack).
+
+### Scientific Python stack
+
+TASI requires the following Python packages. These are **already bundled with standard QGIS distributions**, so no manual installation is normally required:
+
+- `numpy`
+- `scipy`
+- `scikit-learn`
+- `gdal` and `osr` (GDAL Python bindings)
+- `joblib`
+
+Two packages are **optional** and only needed for specific features:
+
+- `openpyxl` — required for the Excel analytical report. Without it, the algorithm still runs but skips the `.xlsx` output and prints a message in the log.
+- `lightgbm` — required only when the LightGBM model is selected. Without it, the algorithm automatically falls back to Random Forest and issues a warning.
+
+Instructions for installing the optional packages are provided in Section 5.
+
+---
+
+## 2. Locating the QGIS Processing Scripts Directory
+
+QGIS Processing scripts are stored inside a **user profile**. Each profile has its own scripts folder.
+
+### Finding the active profile
+
+1. Open QGIS.
+2. Go to **Settings → User Profiles → Open Active Profile Folder**.
+3. The file manager will open at the active profile root.
+
+Inside the profile root, the scripts folder is at:
+
+```
+processing/scripts/
+```
+
+### Default paths by platform
+
+If the profile folder is not immediately accessible, the default locations are:
+
+**Windows**
+```
+%APPDATA%\QGIS\QGIS3\profiles\default\processing\scripts\
+```
+
+**Linux**
+```
+~/.local/share/QGIS/QGIS3/profiles/default/processing/scripts/
+```
+
+**macOS**
+```
+~/Library/Application Support/QGIS/QGIS3/profiles/default/processing/scripts/
+```
+
+If the `processing/scripts/` directory does not exist, create it manually. The Processing framework will recognise it on the next QGIS start.
+
+### Multiple profiles
+
+If you use multiple QGIS profiles (for example, one for daily work and one for testing), the script must be placed in the scripts folder of **the profile you will actually use**. Installing TASI into one profile does not make it available in another.
+
+---
+
+## 3. Placing the TASI Script
+
+1. Copy the file `TASI.py` into the `processing/scripts/` folder of the active profile.
+2. Confirm that the file has the `.py` extension and is not blocked by your operating system:
+   - **Windows:** right-click the file → **Properties** → if a **Security** section appears with an "Unblock" checkbox, tick it and confirm.
+   - **macOS / Linux:** ensure the file is readable by your user account (`chmod +r TASI.py` is usually sufficient).
+3. Restart QGIS completely (close all QGIS windows, not just the project).
+
+---
+
+## 4. Verifying the Installation
+
+After restarting QGIS:
+
+1. Open the **Processing Toolbox** (`Processing → Toolbox`, or press `Ctrl+Alt+T`).
+2. Expand the **Seismic Hazard** group.
+3. The algorithm should be listed as:
+
+   **TASI – Tectonic Activity Susceptibility Index**
+
+4. Double-click it. The algorithm dialog should open without error, showing the input parameters documented in the main README.
+
+If the algorithm does not appear:
+
+- Open the **Processing → Options → Scripts** panel and confirm the `processing/scripts/` folder is listed.
+- Open the **QGIS Log Messages** panel (`View → Panels → Log Messages`) and check the **Processing** tab for errors during script loading.
+- See the **Troubleshooting** section below for the most common causes.
+
+### Dependency self-check
+
+A quick way to verify that the QGIS Python environment contains everything TASI needs is to run the following snippet in the QGIS **Python Console** (`Plugins → Python Console`, or `Ctrl+Alt+P`):
+
+```python
+import sys, platform
+print("QGIS:", __import__("qgis.core", fromlist=["Qgis"]).Qgis.version())
+print("Python:", sys.version.split()[0], "|", platform.machine())
+
+for name, mod in [
+    ("numpy", "numpy"), ("scipy", "scipy"), ("sklearn", "sklearn"),
+    ("gdal", "osgeo.gdal"), ("osr", "osgeo.osr"), ("joblib", "joblib"),
+    ("openpyxl", "openpyxl"), ("lightgbm", "lightgbm"),
+]:
+    try:
+        m = __import__(mod, fromlist=["__version__"])
+        v = getattr(m, "__version__", "n/a")
+        if name == "gdal":
+            v = m.VersionInfo()
+        print(f"  [OK]      {name:10s}: {v}")
+    except Exception as e:
+        print(f"  [MISSING] {name:10s}: {e}")
+```
+
+If every line reports `[OK]`, the environment is ready. If any of the two optional packages reports `[MISSING]`, the algorithm will still run, but the corresponding feature will be disabled (see Section 5).
+
+---
+
+## 5. Installing Optional Python Dependencies
+
+The two optional packages (`openpyxl` and `lightgbm`) must be installed into the **QGIS Python environment**, not into a system Python installation. This is important: QGIS uses its own embedded Python interpreter, and packages installed into a system Python interpreter will not be visible to QGIS.
+
+### Recommended method: QGIS Python Console
+
+This method works on all platforms and does not require command-line access.
+
+1. Open QGIS.
+2. Go to **Plugins → Python Console** (or press `Ctrl+Alt+P`).
+3. In the Python Console, run:
+
+   ```python
+   import sys, subprocess
+   subprocess.check_call([sys.executable, "-m", "pip", "install", "openpyxl", "lightgbm"])
+   ```
+
+   This installs both optional packages using the same Python interpreter that QGIS itself uses.
+
+4. Restart QGIS after the installation completes.
+
+### Alternative method: OSGeo4W Shell (Windows)
+
+If you installed QGIS via the OSGeo4W installer:
+
+1. Open the **OSGeo4W Shell** from the Start menu.
+2. Run:
+
+   ```
+   python-qgis -m pip install openpyxl lightgbm
+   ```
+
+3. Restart QGIS.
+
+### Alternative method: system shell (Linux / macOS)
+
+On Linux and macOS, the QGIS Python interpreter is usually accessible as `python3-qgis` or via the QGIS application bundle:
+
+```
+python3-qgis -m pip install --user openpyxl lightgbm
+```
+
+On some systems you may need to run the command with `sudo` or use a virtual environment, depending on how QGIS was installed.
+
+### Verifying the optional dependencies
+
+To confirm the packages are visible to QGIS, open the Python Console and run:
+
+```python
+try:
+    import openpyxl
+    print("openpyxl:", openpyxl.__version__)
+except ImportError:
+    print("openpyxl: NOT AVAILABLE")
+
+try:
+    import lightgbm
+    print("lightgbm:", lightgbm.__version__)
+except ImportError:
+    print("lightgbm: NOT AVAILABLE")
+```
+
+If a package reports `NOT AVAILABLE`, it will not be usable by TASI. The algorithm will still run, but the corresponding feature will be disabled:
+
+- Without `openpyxl`, the Excel report is skipped (a message appears in the log and the run continues).
+- Without `lightgbm`, selecting LightGBM as the model triggers an automatic fallback to Random Forest with a warning.
+
+---
+
+## 6. First-Run Verification
+
+A minimal verification of the installation consists of running TASI on a small test dataset. This confirms that the script loads, dependencies are present, and the algorithm executes end-to-end.
+
+### Minimal test dataset
+
+Prepare:
+
+- A small projected base raster (any CRS with metric units; a few hundred pixels per side is sufficient).
+- A point layer with at least **20–50 earthquake epicentres** falling inside the base raster extent.
+- At least **one predictor raster** aligned approximately with the base raster.
+
+### Running the test
+
+1. Open the TASI algorithm from the Processing Toolbox.
+2. Fill in the required inputs.
+3. Set the output folder to an empty directory.
+4. Leave all other parameters at their defaults.
+5. Click **Run**.
+
+### Expected behaviour
+
+- The Processing log should print progress messages beginning with the TASI banner and the model type.
+- A cascade of diagnostic blocks should appear: dataset loading, feature engineering, spatial cross-validation, ensemble training, raster prediction, and diagnostics.
+- On success, the output folder should contain:
+  - `TASI_Relative_Susceptibility_RAW_*.tif`
+  - `TASI_Relative_Susceptibility_SMOOTHED_*.tif`
+  - `TASI_Ensemble_Disagreement_*.tif`
+  - `TASI_Relative_Susceptibility_5CLASS_*.tif`
+  - `TASI_Report_*.xlsx` (if `openpyxl` is installed)
+  - `TASI_metadata_*.json`
+  - `TASI_<model>_*.pkl`
+  - `tasi_log_*.txt`
+
+If the run completes and the log file contains the final banner line:
+
+```
+Tectonic Activity Susceptibility Index (TASI) v1.0.0 (<model>) COMPLETE
+```
+
+…then the installation is successful.
+
+---
+
+## 7. Troubleshooting
+
+### The algorithm does not appear in the Processing Toolbox
+
+- Confirm that the `TASI.py` file is inside `processing/scripts/` of the **active** profile.
+- Restart QGIS completely.
+- Open the QGIS Log Messages panel and inspect the **Processing** tab for Python syntax or import errors during script loading.
+- Check that the Python file was not renamed during download (some browsers append `.txt` to `.py` files). The file must end with `.py`.
+
+### The algorithm appears but raises an ImportError when run
+
+This indicates a missing Python package. Run the dependency self-check in Section 4 to identify which import is failing.
+
+If any core package is missing, your QGIS installation may be incomplete and should be reinstalled. Standard QGIS distributions bundle `numpy`, `scipy`, `scikit-learn`, `gdal`, `osr`, and `joblib`.
+
+### The Excel report is missing
+
+- Confirm that `openpyxl` is importable in the QGIS Python Console.
+- If it is not, install it following Section 5.
+- The algorithm still completes; only the `.xlsx` output is skipped.
+
+### LightGBM falls back to Random Forest
+
+- Confirm that `lightgbm` is importable in the QGIS Python Console.
+- If it is not, install it following Section 5.
+- Alternatively, if `Auto-downgrade LightGBM → Random Forest for < 50 events` is enabled and the extracted event count is below the threshold, the fallback is intentional and a warning is printed in the log.
+
+### "Base raster is in geographic CRS" error
+
+TASI requires a projected CRS with metric linear units. If the base raster is in a geographic CRS (degrees), reproject it to a suitable projected CRS — typically a UTM zone or a national grid — before running the algorithm.
+
+### "Only N unique training locations" error
+
+The algorithm requires a minimum number of unique spatial training locations after declustering and pixel-level deduplication. The error message includes a diagnostic breakdown showing how many features were rejected at each stage. Common causes:
+
+- Epicentres and base raster do not spatially overlap (CRS mismatch or wrong extent).
+- The training buffer is removing too many candidate locations. Reduce `Patch size (m)` or disable `Buffer training samples`.
+- The base raster has NoData where the earthquake epicentres are located.
+- Declustering is enabled with an overly aggressive magnitude field, removing too many events. Try disabling declustering or verifying the magnitude field.
+
+### Coordinate transform errors during extraction
+
+- Confirm that the epicentre layer and the base raster both have a valid CRS assigned (not "unknown").
+- If either layer uses a custom CRS, ensure it can be resolved by PROJ.
+
+### Very slow processing
+
+Processing time scales with:
+
+- raster dimensions (rows × columns);
+- number of predictor rasters;
+- number of selected feature statistics;
+- number of ensemble models;
+- number of spatial cross-validation folds.
+
+To speed up a test run:
+
+- Reduce the study area or use a coarser base raster.
+- Select only the `mean` feature statistic.
+- Reduce the ensemble model count.
+- Reduce the number of CV folds.
+
+### QGIS crashes without an error message
+
+- Check the QGIS Log Messages panel and the log file `tasi_log_*.txt` in the output directory.
+- If the crash occurs during ensemble training with LightGBM, try disabling LightGBM (use Random Forest) to isolate the cause.
+- If the crash occurs during raster prediction, reduce the base raster size or increase available RAM.
+
+### Where is the log file?
+
+Each TASI run creates a timestamped log file in the chosen output directory:
+
+```
+tasi_log_<unix_timestamp>.txt
+```
+
+This file contains the full processing trace, including all diagnostic messages and warnings, and is the first place to look when diagnosing a run.
+
+---
+
+## 8. Updating and Uninstallation
+
+### Updating
+
+To update TASI to a newer version:
+
+1. Locate the `TASI.py` file in `processing/scripts/`.
+2. Replace it with the new version.
+3. Restart QGIS.
+
+The version number is printed at the start of every run and is recorded in the JSON metadata file, so you can verify which version produced a given output.
+
+### Uninstallation
+
+To remove TASI from QGIS:
+
+1. Locate the `TASI.py` file in `processing/scripts/`.
+2. Delete it.
+3. Restart QGIS.
+
+The algorithm will no longer appear in the Processing Toolbox. Any outputs already generated by previous runs remain in their output folders; TASI does not modify or track them.
+
+The optional Python packages (`openpyxl`, `lightgbm`) can be left installed. They do not interfere with QGIS or other Processing scripts and may be used by other tools.
+
+### Multiple QGIS profiles
+
+If you use multiple QGIS profiles:
+
+- Install TASI into each profile where you want it available by copying `TASI.py` into that profile's `processing/scripts/` folder.
+- Optional Python packages installed via `pip` into the QGIS Python environment are shared across all profiles on the same machine — they do not need to be reinstalled per profile.
+
+---
+
+## 9. Compatibility Notes and Verified Environment
+
+### QGIS version
+
+TASI requires **QGIS 3.x**. It has been developed and tested with **QGIS 3.44.13 (Solothurn)**. It is expected to work on any later QGIS 3.x release, but users of untested versions are encouraged to verify the first-run test in Section 6 before relying on the output in production analyses.
+
+TASI is **not** compatible with QGIS 2.x.
+
+### Verified reference environment
+
+The following environment has been verified to work end-to-end with TASI v1.0.0:
+
+| Component  | Version              |
+|------------|----------------------|
+| QGIS       | 3.44.13-Solothurn    |
+| Operating system | Windows 11 (AMD64) |
+| Python     | 3.12.13              |
+| numpy      | 2.2.6                |
+| scipy      | 1.14.1               |
+| scikit-learn | 1.5.2              |
+| GDAL       | 3.13.2               |
+| joblib     | 1.5.3                |
+| openpyxl   | 3.1.5                |
+| lightgbm   | 4.7.0                |
+
+All core and optional dependencies were present in this environment; no manual installation of any package was required.
+
+### Python version
+
+TASI requires **Python 3.7 or newer**, as bundled with standard QGIS 3.x distributions. The verified environment uses **Python 3.12.13**. TASI has not been tested against alternative Python interpreters.
+
+### GDAL version
+
+TASI uses the GDAL Python bindings bundled with QGIS. It has been tested with **GDAL 3.13.2**. Older GDAL 3.x versions are expected to work. GDAL 2.x is not supported.
+
+### scikit-learn version
+
+TASI uses `GroupKFold`, `CalibratedClassifierCV`, `SimpleImputer`, and related classes from scikit-learn. The verified environment uses **scikit-learn 1.5.2**. Very old versions (before 0.22) may not be fully compatible because of API changes in `CalibratedClassifierCV`.
+
+### LightGBM version
+
+The verified environment uses **LightGBM 4.7.0**. LightGBM is optional; when it is missing, TASI automatically falls back to Random Forest.
+
+### openpyxl version
+
+The verified environment uses **openpyxl 3.1.5**. openpyxl is optional; when it is missing, the Excel report is skipped and the run continues.
